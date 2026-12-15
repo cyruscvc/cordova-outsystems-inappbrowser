@@ -1,162 +1,46 @@
-# cordova-outsystems-inappbrowser
+# Branded InAppBrowser — O11 Cordova companion (0.1.0 proof of concept)
 
-*This plugin is SUPPORTED by OutSystems. Customers entitled to Support Services may obtain assistance through Support.*
+A separate plugin ID and JS namespace. No dependency declaration, source replacement, Gradle dependency override, WebView creation, native bridge injection, method swizzling, reflection of private fields, or storage isolation opt-out. Install the official OutSystems InAppBrowser separately as usual. This branch is a standalone package, not a fork to replace the official browser; do not merge it into the upstream fork.
 
-The InAppBrowser Plugin provides a web browser view that allows you to load any web page externally. It behaves as a standard web browser and is useful to load untrusted content without risking your application's security.
+## Status
+Experimental, not production-ready. Source-reviewed against upstream Cordova 2.2.2 (native Android AAR 2.1.1 / iOS pod 3.0.0). The source trees of the native libraries were inspected on main; exact binary layout and MABS packaging must still be validated. No Android/iOS native compilation or device testing has been completed. Unknown official plugin versions automatically open with the normal toolbar. Existing unwrapped actions remain untouched.
 
-## Installation
-
-```console
-cordova plugin add <path-to-repo-local-clone>
-```
-
-It's also possible to install via the repo's URL directly.
-
-```console
-cordova plugin add https://github.com/OutSystems/cordova-outsystems-inappbrowser
-```
-
-#### LocalStorage Isolation
-The `openInWebView` option provides isolation for `localStorage` and `cookies` to ensure that content loaded in the InAppBrowser does not interfere with the main application's storage.
-
-- **iOS**: Storage is isolated by default.
-- **Android (API 28+)**: Storage is isolated by default by running the InAppBrowser in a separate process (`:OSInAppBrowser`) with a dedicated data directory suffix.
-- **Android (API < 28)**: Storage is **shared** with the main application due to platform limitations. On these devices, if the URL opened has the same origin as the main app, they will share the same `localStorage`.
-
-If your use case requires sharing `localStorage` or cookies between the main app and the InAppBrowser on Android, you can opt out of isolation by setting `isIsolated: false` in the `android` options.
-
-> Disabling isolation reduces the security of your app by allowing potentially untrusted web content to access your application's private storage. Use this only if necessary.
-
-> **Breaking Change (Android)**: Apps upgrading to this version will lose any existing `localStorage` or cookies previously stored by the InAppBrowser on Android 28+ on the first run. This is because the WebView now runs in a separate process with its own data directory. Users may need to re-authenticate with websites that relied on persisted session data.
-
-## Supported Platforms
-
-- iOS
-- Android
-
-## Methods
-
-* [openInExternalBrowser](#open-in-external-browser)
-* [openInSystemBrowser](#open-in-system-browser)
-* [openInWebView](#open-in-webview)
-* [close](#close)
-
-### Open in External Browser
+## Service Studio
+Create a separate mobile plugin wrapper module, set its Extensibility Configurations to the pinned Git URL of this branch, and keep the original Forge InAppBrowser dependency. Build a fresh native package in a nonproduction app. For the first pilot only, create a client action with an asynchronous JavaScript node calling the companion API (device only):
 
 ```js
-cordova.plugins.OSInAppBrowser.openInExternalBrowser(url, successCallback, errorCallback);
-````
-
-An action that opens the web content of the given URL in a separate browser, outside of your mobile application. 
-In case of an error, it returns the associated error code and message ([check the error table](#errors)).
-
-The action is composed of the following parameters:
-
-- **url**: The URL to be opened. It must contain either 'http' or 'https' as the protocol prefix.
-- **successCallback**: A structure indicating that the action was successful.
-- **errorCallback**: A structure indicating that the action was not successful. It returns an "error" structure, composed of:
-	- **code**: A text containing the error code.
-	- **message**: A text containing the error message.
-
-### Open in System Browser
-
-```js
-cordova.plugins.OSInAppBrowser.openInSystemBrowser(url, options, successCallback, errorCallback, browserCallbacks);
+cordova.plugins.BrandedInAppBrowser.open(
+  "https://example.com",
+  { title: "Example", icon: "", closeIcon: "", start: "#E0EFEE", end: "#F5F8FA", text: "#101820", enabled: true },
+  { clearCache: false, clearSessionCache: false },
+  () => console.log("Browser opened"),
+  err => console.error(err.code),
+  { onbrowserClosed: () => console.log("Closed") }
+);
 ```
 
-An action that opens the web content of the given URL in your mobile app, using SafariViewController for iOS and Custom Tabs for Android.
-In case of an error, it returns the associated error code and message ([check the error table](#errors)).
+Use client-action success/error outputs and complete the asynchronous JS node exactly once on open success or error. Handle browser lifecycle events separately; do not resolve that same node on close. Raw PNG/JPEG base64, no data URI, max 128 KiB encoded per icon, dimensions <=1024. Supply actual host app icon as closeIcon for predictable appearance. Optional sixth argument after callbacks is custom headers (the seventh argument overall); do not log credentials. The official close API remains available. For existing applications keep using the original client actions unchanged. A remote flag can set enabled:false; the wrapper then opens the normal official browser. The wrapper requires HTTPS and intentionally retains the native URL/close toolbar for fallback, forces Android isolation on API 28+, and uses top toolbar placement. No URL or cookie state is copied.
 
-The action is composed of the following parameters:
+## Architecture and evidence
+- Official Cordova API and storage isolation: https://github.com/OutSystems/cordova-outsystems-inappbrowser/blob/main/README.md
+- Native dependencies: https://github.com/OutSystems/cordova-outsystems-inappbrowser/blob/main/plugin.xml and https://github.com/OutSystems/cordova-outsystems-inappbrowser/blob/main/src/android/build.gradle
+- Android manifest declares :OSInAppBrowser and a separate same-process activity. https://github.com/OutSystems/OSInAppBrowserLib-Android/blob/main/src/main/AndroidManifest.xml
+- Android router supplies the initial URL via WEB_VIEW_URL_EXTRA; native close button finishes activity and library sends close lifecycle event. https://github.com/OutSystems/OSInAppBrowserLib-Android/tree/main/src/main/java/com.outsystems.plugins.inappbrowser/osinappbrowserlib
+- Android providers register Application.ActivityLifecycleCallbacks independently in each process, never instantiate a WebView; one-shot TTL config is written to private cache using atomic rename, matched to SHA-256 of initial URL, then consumed. Toolbar is replaced only when known view IDs exist and original close listener exists. Cross-origin navigation restores original toolbar on the next poll.
+- iOS official plugin emits success after presentation. https://github.com/OutSystems/cordova-outsystems-inappbrowser/blob/main/src/ios/OSInAppBrowser.swift
+- iOS uses a private SwiftUI hosting controller subclass whose dismiss override emits the original close callback. https://github.com/OutSystems/OSInAppBrowserLib-iOS/blob/main/Sources/OSInAppBrowserLib/RouterAdapters/OSIABWebViewRouterAdapter.swift
+- iOS overlays only a measured existing top toolbar gap after matching the expected controller class and WKWebView origin. It does not change SwiftUI internals or WebView delegates. Missing/unknown geometry or cross-origin pages leave the original toolbar. This is still a private layout contract, not an official customization API.
+- Android lifecycle: https://developer.android.com/reference/android/app/Application.ActivityLifecycleCallbacks
+- Cordova plugin registration: https://cordova.apache.org/docs/en/latest/plugin_ref/spec.html
 
-- **url**: The URL to be opened. It must contain either 'http' or 'https' as the protocol prefix.
-- **options**: A structure containing some configurations to apply to the System Browser. It's composed of the following properties:
-	- **android**: Android-specific System Browser options.
-		- **showTitle**: A boolean that, if set to true, enables the title display.
-		- **hideToolbarOnScroll**: A boolean that, if set to True, hides the toolbar when scrolling.
-		- **viewStyle**: An `AndroidViewStyle` enumerator that sets the presentation style of CustomTabs.
-		- **bottomSheetOptions**: An `AndroidBottomSheetOptions` structure that sets the options for the bottom sheet when this is selected as the `viewStyle`. If `viewStyle` is `FULL_SCREEN`, this will be ignored.
-		- **startAnimation**: An `AndroidAnimation` enumerator that sets the start animation for when the browser appears.
-		- **exitAnimation**: An `AndroidAnimation` enumerator that sets the exit animation for when the browser disappears.
-	- **iOS**: iOS-specific System Browser options.
-		- **closeButtonText**: A `DismissStyle` enumerator that sets a text to use as the close button's caption.
-		- **viewStyle**: An `iOSViewstyle` enumerator that sets the presentation style of SafariViewController.
-		- **animationEffect**: An `iOSAnimation` enumerator that sets the transition style of SafariViewController.
-		- **enableBarsCollapsing**: A boolean that, if set to true, enables bars to collapse on scrolling down.
-		- **enableReadersMode**: A boolean that, if set to true, enables readers mode.
-- **successCallback**: A structure indicating that the action was successful.
-- **errorCallback**: A structure indicating that the action was not successful. It returns an "error" structure, composed of:
-	- **code**: A text containing the error code.
-	- **message**: A text containing the error message.
-- **browserCallbacks**: A `BrowserCallbacks` structure that contains all the callbacks that are triggered when opening a browser. The callbacks are based on the events defined on the `CallbackEvent` enumerator: `PAGE_CLOSED` and `PAGE_LOAD_COMPLETED`.
+## Security and limits
+Branded view includes current trusted origin in secondary text. Origin polling (200 ms) is only a visual guard, NOT a navigation security policy. Use only reviewed HTTPS internal apps; ordinary/authentication/external flows should use the original browser. No TLS bypass or cookie sharing. The one-shot Android config is app-private, bounded and expires after 15 seconds; concurrent native browser launches with the same URL are not supported; serialize launches. The companion does not change the existing official browser's own security behavior. Provider process initialization, view identifiers, native resource merging, iOS gap and accessibility behavior, configuration changes, app-shield compatibility and lifecycle timing require real-device verification. Browser crash or process recreation may remove branding; normal controls remain. No additional browser controls or minimization in v0.1.
 
-### Open in Web View
+## Release gates
+1. Verify actual installed Cordova plugin version (not Forge wrapper version), AAR/pod and MABS runtime. Pin an audited upstream version; expand compatibility only with tests.
+2. Build Android and iOS using MABS; verify manifest merge, no duplicate providers and isolated WebView data directory remains unchanged.
+3. Validate branded and ordinary launch, app icon close, original close event exactly once, native back, loading/error, PDFs/files, auth redirects, background/resume, rotation, foldables, dark mode, large text and VoiceOver/TalkBack. Verify no header covers web content or obscures official controls when fallback occurs.
+4. Run redirects to a different host, same-origin return, expired config, rapid repeated opens, failed native attach, upgrade to unknown official version. Confirm no private config survives as active and native URL remains visible on fallback.
+5. Validate support policy and security review with OutSystems; enable only in test until approved.
 
-```js
-cordova.plugins.OSInAppBrowser.openInWebView(url, options, successCallback, errorCallback, browserCallbacks);
-```
-
-An action that opens the web content of the given URL in your mobile app using a custom web view within your application.
-In case of an error, it returns the associated error code and message ([check the error table](#errors)).
-
-The action is composed of the following parameters:
-
-- **url**: The URL to be opened. It must contain either 'http' or 'https' as the protocol prefix.
-- **options**: A structure containing some configurations to apply to the Web View. It's composed of the following properties:
-	- **showURL**: A boolean that, if set to true, displays the URL on the Web View.
-	- **showToolbar**: A boolean that, if set to true, displays the toolbar on the Web View.
-	- **closeButtonText**: Sets the text to display on the Close button on the Web View.
-	- **toolbarPosition**: A `ToolbarPosition` enumerator that sets the position to display the Toolbar on the Web View.
-	- **showNavigationButtons**: A boolean that, if set to true, displays the navigation buttons.
-	- **leftToRight**: A boolean that, if set to true, swaps the positions of the navigation buttons and the close button. Specifically, the navigation buttons go to the left and the close button to the right.
-	- **clearCache**: A boolean that, if set to true, has the Web View's cookie cache cleared before a new window is opened.
-	- **clearSessionCache**: A boolean that, if set to true, has the session cookie cache cleared before a new window is opened.
-	- **mediaPlaybackRequiresUserAction**: A boolean that, if set to true, prevents HTML5 audio or video from auto-playing.
-	- **customWebViewUserAgent**: Sets a custom user agent to open the Web View with. If empty or not set, the parameter will be ignored.
-	- **android**: Android-specific Web View options.
-		- **allowZoom**: A boolean that, if set to true, shows the Android browser's zoom controls.
-		- **hardwareBack**: A boolean that, if set to true, uses the hardware back button to navigate backwards through the Web View's history. If there is no previous page, the Web View will close.
-		- **pauseMedia**: A boolean that, if set to true, makes the Web View pause/resume with the app to stop background audio. Note that this may be required to avoid Google Play issues like YouTube video playback while the application is in the background.
-		- **isIsolated**: A boolean that, if set to true, runs the InAppBrowser in an isolated WebView process on Android 28+. Defaults to true.
-	- **iOS**: iOS-specific Web View options.
-		- **allowOverScroll**:  A boolean that, if set to true, turns on the Web View bounce property.
-		- **enableViewportScale**: A boolean that, if set to true, prevents viewport scaling through a meta tag.
-		- **allowInLineMediaPlayback**: A boolean that, if set to true, allows in-line HTML5 media playback, displaying within the browser window rather than a device-specific playback interface. Note: The HTML's video element must also include the webkit-playsinline attribute.
-		- **surpressIncrementalRendering**: A boolean that, if set to true, waits until all new view content is received before being rendered.
-		- **viewStyle**: An `iOSViewstyle` enumerator that sets the presentation style of the Web View.
-		- **animationEffect**: An `iOSAnimation` enumerator that sets the transition style of the Web View.
-		- **allowsBackForwardNavigationGestures**:  A boolean that, if set to true, enables back and forward swipe gestures in the Web View.
-- **successCallback**: A structure indicating that the action was successful.
-- **errorCallback**: A structure indicating that the action was not successful. It returns an "error" structure, composed of:
-	- **code**: A text containing the error code.
-	- **message**: A text containing the error message.
-- **browserCallbacks**: A `BrowserCallbacks` structure that contains all the callbacks that are triggered when opening a browser. The callbacks are based on the events defined on the `CallbackEvent` enumerator: `PAGE_CLOSED` and `PAGE_LOAD_COMPLETED`.
-
-### Close
-
-```js
-cordova.plugins.OSInAppBrowser.close(successCallback, errorCallback);
-```
-
-An action that closes the currently active browser. It can be used to close browsers launched through the `openInSystemBrowser` or `openInWebView` actions.
-In case of an error, it returns the associated error code and message ([check the error table](#errors)).
-
-The action is composed of the following parameters:
-
-- **successCallback**: A structure indicating that the action was successful.
-- **errorCallback**: A structure indicating that the action was not successful. It returns an "error" structure, composed of:
-	- **code**: A text containing the error code.
-	- **message**: A text containing the error message.
-
-## Errors
-
-|Code|Message|iOS|Android|
-|:-|:-|:-:|:-:|
-|OS-PLUG-IABP-0005|The 'openInExternalBrowser' input parameters aren't valid.|:white_check_mark:|:white_check_mark:|
-|OS-PLUG-IABP-0006|The 'openInSystemBrowser' input parameters aren't valid.|:white_check_mark:|:white_check_mark:|
-|OS-PLUG-IABP-0007|The 'openInWebView' input parameters aren't valid.|:white_check_mark:|:white_check_mark:|
-|OS-PLUG-IABP-0008|External browser couldn't open the following URL: '\(url)'|:white_check_mark:|:white_check_mark:|
-|OS-PLUG-IABP-0009|SafariViewController couldn't open the following URL: '\(url)'|:white_check_mark:|:x:|
-|OS-PLUG-IABP-0010|Custom Tabs couldn't open the following URL: '\(url)'|:x:|:white_check_mark:|
-|OS-PLUG-IABP-0011|The WebView couldn't open the following URL: '\(url)'|:white_check_mark:|:white_check_mark:|
-|OS-PLUG-IABP-0012|There’s no browser view to close.|:white_check_mark:|:white_check_mark:|
+No upstream files on the default branch were modified.

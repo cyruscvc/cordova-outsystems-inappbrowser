@@ -1,45 +1,19 @@
-<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<plugin id="com.outsystems.plugins.inappbrowser" version="2.0.3" xmlns="http://apache.org/cordova/ns/plugins/1.0" xmlns:android="http://schemas.android.com/apk/res/android">
-    <name>cordova-outsystems-inappbrowser</name>
-    <description>InAppBrowser OutSystems Cordova Plugin</description>
-    <author>OutSystems Inc</author>
-    <js-module name="OSInAppBrowser" src="dist/plugin.js">
-        <clobbers target="cordova.plugins.OSInAppBrowser"/>
-    </js-module>
-    <platform name="android">
-        <hook type="before_plugin_install" src="hooks/outsystems/handle_cleartextTrafficPermitted.js"/>
-        <config-file parent="/*" target="res/xml/config.xml">
-            <feature name="OSInAppBrowser">
-                <param name="android-package" value="com.outsystems.plugins.inappbrowser.osinappbrowser.OSInAppBrowser"/>
-            </feature>
-            <preference name="GradlePluginKotlinEnabled" value="true"/>
-            <preference name="GradlePluginKotlinCodeStyle" value="official"/>
-            <preference name="AndroidXEnabled" value="true"/>
-        </config-file>
-        <config-file parent="/*" target="AndroidManifest.xml"/>
-        <source-file src="src/android/OSInAppBrowser.kt" target-dir="app/src/main/kotlin/com/outsystems/plugins/inappbrowser/osinappbrowser"/>
-        <source-file src="src/android/OSInAppBrowserError.kt" target-dir="app/src/main/kotlin/com/outsystems/plugins/inappbrowser/osinappbrowser"/>
-        <source-file src="src/android/OSInAppBrowserSystemBrowserInputArguments.kt" target-dir="app/src/main/kotlin/com/outsystems/plugins/inappbrowser/osinappbrowser"/>
-        <source-file src="src/android/OSInAppBrowserWebViewInputArguments.kt" target-dir="app/src/main/kotlin/com/outsystems/plugins/inappbrowser/osinappbrowser"/>
-        <framework src="src/android/build.gradle" custom="true" type="gradleReference"/>
-    </platform>
-    <platform name="ios">
-        <config-file parent="/*" target="config.xml">
-            <feature name="OSInAppBrowser">
-                <param name="ios-package" value="OSInAppBrowser"/>
-            </feature>
-            <preference name="SwiftVersion" value="5"/>
-        </config-file>
-        <source-file src="src/ios/OSInAppBrowser.swift"/>
-        <source-file src="src/ios/OSInAppBrowserError.swift"/>
-        <source-file src="src/ios/OSInAppBrowserInputArgumentsModel.swift"/>
-        <podspec>
-            <config>
-                <source url="https://cdn.cocoapods.org/"/>
-            </config>
-            <pods use-frameworks="true">
-                <pod name="OSInAppBrowserLib" spec="2.3.2"/>
-            </pods>
-        </podspec>
-    </platform>
+<?xml version="1.0" encoding="utf-8"?>
+<plugin xmlns="http://apache.org/cordova/ns/plugins/1.0" xmlns:android="http://schemas.android.com/apk/res/android" id="cordova-plugin-branded-inappbrowser" version="0.1.0">
+  <name>BrandedInAppBrowser</name>
+  <js-module src="www/browser.js" name="BrandedInAppBrowser"><clobbers target="cordova.plugins.BrandedInAppBrowser"/></js-module>
+  <platform name="android">
+    <config-file target="res/xml/config.xml" parent="/*"><feature name="BrandedInAppBrowser"><param name="android-package" value="com.brandediab.BrandedPlugin"/></feature></config-file>
+    <config-file target="AndroidManifest.xml" parent="/manifest/application">
+      <provider android:name="com.brandediab.BrowserInitializer" android:authorities="${applicationId}.brandediab.main" android:exported="false"/>
+      <provider android:name="com.brandediab.IsolatedBrowserInitializer" android:authorities="${applicationId}.brandediab.isolated" android:process=":OSInAppBrowser" android:exported="false"/>
+    </config-file>
+    <source-file src="src/android/BrandedPlugin.java" target-dir="src/com/brandediab"/>
+    <source-file src="src/android/BrowserInitializer.java" target-dir="src/com/brandediab"/>
+    <source-file src="src/android/IsolatedBrowserInitializer.java" target-dir="src/com/brandediab"/>
+  </platform>
+  <platform name="ios" package="swift">
+    <config-file target="config.xml" parent="/*"><feature name="BrandedInAppBrowser"><param name="ios-package" value="BrandedInAppBrowser"/></feature></config-file>
+    <source-file src="src/ios/BrandedInAppBrowser.swift"/>
+  </platform>
 </plugin>
